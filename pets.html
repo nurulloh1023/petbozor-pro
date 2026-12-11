@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sotuvdagi hayvonlar — Petbozor</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar" id="navbar"></header>
+
+  <main>
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h1>Sotuvdagi hayvonlar va buyumlar</h1>
+          <p class="card-desc" id="resultSummary">Kategoriya, shahar, narx va sevimlilar bo'yicha saralang</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm btn-outline" type="button" id="viewModeBtn">☰ Ro'yxat ko'rinishi</button>
+          <button class="btn btn-sm btn-outline" type="button" id="favOnlyBtn">🤍 Sevimlilar</button>
+          <a class="btn btn-sm" id="petsPostBtn" href="login.html">+ E'lon berish</a>
+        </div>
+      </div>
+
+      <div class="filters">
+        <input type="text" id="searchInput" placeholder="Zot, nom yoki tavsif bo'yicha qidiruv..." />
+        <select id="categoryFilter">
+          <option value="">Barcha kategoriyalar</option>
+          <option value="Mushuklar">Mushuklar</option>
+          <option value="Itlar">Itlar</option>
+          <option value="Qushlar">Qushlar</option>
+          <option value="Baliqlar">Baliqlar</option>
+          <option value="Kemiruvchilar">Kemiruvchilar</option>
+          <option value="Aksessuarlar">Aksessuarlar</option>
+        </select>
+        <select id="cityFilter">
+          <option value="">Barcha shaharlar</option>
+          <option value="Toshkent">Toshkent</option>
+          <option value="Samarqand">Samarqand</option>
+          <option value="Farg'ona">Farg'ona</option>
+          <option value="Andijon">Andijon</option>
+          <option value="Namangan">Namangan</option>
+          <option value="Buxoro">Buxoro</option>
+        </select>
+        <input type="number" id="maxPriceInput" placeholder="Maksimal narx (so'm)" min="0" step="50000" />
+        <select id="sortSelect">
+          <option value="default">Saralash: Tavsiya etilgan</option>
+          <option value="price-asc">Narx: Arzonidan qimmatiga</option>
+          <option value="price-desc">Narx: Qimmatidan arzoniga</option>
+          <option value="views-desc">Eng ko'p ko'rilgan</option>
+        </select>
+      </div>
+
+      <div class="quick-checks">
+        <label><input type="checkbox" id="onlyVaccinated" /> 💉 Faqat emlanganlar</label>
+        <label><input type="checkbox" id="onlyVip" /> ⭐ Faqat VIP e'lonlar</label>
+        <button class="btn btn-sm btn-outline" type="button" id="resetFilterBtn">Filtrlarni tozalash</button>
+      </div>
+
+      <div class="grid" id="petsGrid"></div>
+    </div>
+  </main>
+
+  <footer id="footer"></footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    renderNavbar("pets");
+    renderFooter();
+
+    if (getCurrentUser()) {
+      document.getElementById("petsPostBtn").href = "kabinet.html";
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("q")) {
+      document.getElementById("searchInput").value = params.get("q");
+    }
+
+    let onlyFavs = false;
+    let isListView = false;
+    const grid = document.getElementById("petsGrid");
+    const favOnlyBtn = document.getElementById("favOnlyBtn");
+    const viewModeBtn = document.getElementById("viewModeBtn");
+    const resultSummary = document.getElementById("resultSummary");
+
+    function applyFilters() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const cat = document.getElementById("categoryFilter").value;
+      const city = document.getElementById("cityFilter").value;
+      const rawMax = Number(document.getElementById("maxPriceInput").value || 0);
+      const maxPrice = rawMax > 0 ? rawMax : 0;
+      const sort = document.getElementById("sortSelect").value;
+      const onlyVac = document.getElementById("onlyVaccinated").checked;
+      const onlyVip = document.getElementById("onlyVip").checked;
+      const favs = getFavs();
+
+      let list = getPets().filter((p) => p.status === "approved" && !p.sold);
+
+      if (onlyFavs) list = list.filter((p) => favs.includes(p.id));
+      if (onlyVac) list = list.filter((p) => Boolean(p.vaccinated));
+      if (onlyVip) list = list.filter((p) => Boolean(p.vip));
+      if (cat) list = list.filter((p) => p.category === cat);
+      if (city) {
+        const cLow = city.toLowerCase();
+        list = list.filter((p) =>
+          String(p.city || "").toLowerCase().includes(cLow) ||
+          String(p.location || "").toLowerCase().includes(cLow)
+        );
+      }
+      if (maxPrice > 0) list = list.filter((p) => Number(p.price || 0) <= maxPrice);
+      if (q) {
+        list = list.filter((p) =>
+          [p.title, p.category, p.breed, p.location, p.description, p.owner]
+            .filter(Boolean)
+            .some((v) => String(v).toLowerCase().includes(q))
+        );
+      }
+
+      if (sort === "price-asc") list.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+      else if (sort === "price-desc") list.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+      else if (sort === "views-desc") list.sort((a, b) => Number(b.views || 0) - Number(a.views || 0));
+      else list.sort((a, b) => Number(Boolean(b.vip)) - Number(Boolean(a.vip)));
+
+      resultSummary.textContent = `Jami ${list.length} ta mos e'lon topildi`;
+      grid.classList.toggle("list-view", isListView);
+      grid.innerHTML = list.length
+        ? list.map((p) => renderPetCard(p)).join("")
+        : `<div class="panel"><p>Mos e'lonlar topilmadi. Filtrlarni o'zgartirib ko'ring.</p></div>`;
+    }
+
+    viewModeBtn.addEventListener("click", () => {
+      isListView = !isListView;
+      viewModeBtn.textContent = isListView ? "⊞ Katak ko'rinishi" : "☰ Ro'yxat ko'rinishi";
+      applyFilters();
+    });
+
+    favOnlyBtn.addEventListener("click", () => {
+      onlyFavs = !onlyFavs;
+      favOnlyBtn.textContent = onlyFavs ? "❤️ Faqat sevimlilar" : "🤍 Sevimlilar";
+      applyFilters();
+    });
+
+    document.getElementById("resetFilterBtn").addEventListener("click", () => {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("categoryFilter").value = "";
+      document.getElementById("cityFilter").value = "";
+      document.getElementById("maxPriceInput").value = "";
+      document.getElementById("sortSelect").value = "default";
+      document.getElementById("onlyVaccinated").checked = false;
+      document.getElementById("onlyVip").checked = false;
+      onlyFavs = false;
+      favOnlyBtn.textContent = "🤍 Sevimlilar";
+      applyFilters();
+    });
+
+    ["searchInput", "categoryFilter", "cityFilter", "maxPriceInput", "sortSelect", "onlyVaccinated", "onlyVip"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", applyFilters);
+      document.getElementById(id).addEventListener("change", applyFilters);
+    });
+
+    window.onFavChanged = () => {
+      renderNavbar("pets");
+      if (onlyFavs) applyFilters();
+    };
+
+    applyFilters();
+  </script>
+</body>
+</html>

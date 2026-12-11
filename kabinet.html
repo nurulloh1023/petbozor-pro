@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shaxsiy Kabinet — Petbozor</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar" id="navbar"></header>
+
+  <main>
+    <div class="container" style="padding-top:24px" id="kabinetRoot"></div>
+  </main>
+
+  <footer id="footer"></footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    const initialUser = getCurrentUser();
+    if (!initialUser) {
+      window.location.href = "login.html";
+    }
+
+    if (initialUser && initialUser.role === "admin") document.title = "Admin paneli — Petbozor";
+    else document.title = "Shaxsiy kabinet — Petbozor";
+    renderNavbar("kabinet");
+    renderFooter();
+
+    const root = document.getElementById("kabinetRoot");
+    let activeUserTab = "post"; // 'post' | 'my-ads' | 'messages' | 'profile'
+    let editingPetId = null;
+    let flashBanner = "";
+
+    function setFlash(type, text) {
+      const cls = type === "error" ? "alert-error" : type === "info" ? "alert-info" : "alert-success";
+      flashBanner = `<div class="alert ${cls}">${escapeHTML(text)}</div>`;
+    }
+
+    function consumeFlash() {
+      const html = flashBanner;
+      flashBanner = "";
+      return html;
+    }
+
+    function getAvatarHtml(u) {
+      if (u && u.avatar) {
+        return `<img src="${escapeHTML(u.avatar)}" alt="${escapeHTML(u.name || "Avatar")}" />`;
+      }
+      const letter = String((u && (u.name || u.username)) || "U").trim().charAt(0).toUpperCase() || "U";
+      return escapeHTML(letter);
+    }
+
+    function renderUserKabinet() {
+      const currentUser = getCurrentUser();
+      if (!currentUser) return (window.location.href = "login.html");
+
+      renderNavbar("kabinet");
+      const allPets = getPets();
+      const myAds = allPets.filter(
+        (p) => p.ownerUsername === currentUser.username || p.owner === currentUser.name
+      );
+      const myMsgs = getMessages().filter(
+        (m) => m.toUsername === currentUser.username || m.fromUsername === currentUser.username
+      );
+      const editingPet = editingPetId ? allPets.find((p) => p.id === editingPetId) || null : null;
+
+      root.innerHTML = `
+        ${consumeFlash()}
+        <div class="kabinet-header">
+          <div class="profile-summary">
+            <div class="avatar-box">${getAvatarHtml(currentUser)}</div>
+            <div>
+              <h1 style="font-size:1.38rem;margin-bottom:3px">${escapeHTML(currentUser.name)}</h1>
+              <div style="font-size:0.88rem;color:#cbd5e1">
+                @${escapeHTML(currentUser.username)} • 📧 ${escapeHTML(currentUser.email || "email kiritilmagan")} • 📞 ${escapeHTML(currentUser.phone || "raqam yo'q")}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <span class="badge badge-approved">📦 ${myAds.length} ta e'lon</span>
+            <span class="badge badge-vip">💬 ${myMsgs.length} ta xabar</span>
+            <span class="badge badge-cat">📍 ${escapeHTML(currentUser.city || "Toshkent")}</span>
+          </div>
+        </div>
+
+        <div class="kabinet-tabs">
+          <button type="button" class="ktab ${activeUserTab === "post" ? "active" : ""}" data-utab="post">
+            ${editingPet ? "✏️ E'lonni tahrirlash" : "📝 E'lon berishga ariza"}
+          </button>
+          <button type="button" class="ktab ${activeUserTab === "my-ads" ? "active" : ""}" data-utab="my-ads">
+            📋 Mening e'lonlarim (${myAds.length})
+          </button>
+          <button type="button" class="ktab ${activeUserTab === "messages" ? "active" : ""}" data-utab="messages">
+            💬 Xabarlar (${myMsgs.length})
+          </button>
+          <button type="button" class="ktab ${activeUserTab === "profile" ? "active" : ""}" data-utab="profile">
+            ⚙️ Profil, rasm va parol
+          </button>
+        </div>
+
+        <div id="userTabContent"></div>
+      `;
+
+      root.querySelectorAll("[data-utab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeUserTab = btn.getAttribute("data-utab");
+          if (activeUserTab !== "post") editingPetId = null;
+          renderUserKabinet();
+        });
+      });
+
+      const tabBox = document.getElementById("userTabContent");
+
+      if (activeUserTab === "post") {
+        const p = editingPet || {};
+        tabBox.innerHTML = `
+          <div class="panel">
+            <h2 style="margin-bottom:6px">${editingPet ? "E'lonni tahrirlash" : "Yangi e'lon berishga ariza topshirish"}</h2>
+            <p class="card-desc" style="margin-bottom:16px">
+              Ma'lumot va rasm yuklab yuboring. Rasm avtomatik siqiladi, ariza admin tekshiruvidan o'tgach katalogda ko'rinadi.
+            </p>
+            <div id="postAlert"></div>
+            <form id="petForm" class="form-grid">
+              <div class="form-group">
+                <label for="title">Sarlavha *</label>
+                <input type="text" id="title" required value="${escapeHTML(p.title || "")}" placeholder="Masalan: Britaniya mushukchasi" />
+              </div>
+              <div class="form-group">
+                <label for="category">Kategoriya *</label>
+                <select id="category" required>
+                  ${["Mushuklar", "Itlar", "Qushlar", "Baliqlar", "Kemiruvchilar", "Aksessuarlar"]
+                    .map((cat) => `<option value="${cat}" ${p.category === cat ? "selected" : ""}>${cat}</option>`)
+                    .join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="breed">Zoti / Turi</label>
+                <input type="text" id="breed" value="${escapeHTML(p.breed || "")}" placeholder="Masalan: British Shorthair" />
+              </div>
+              <div class="form-group">
+                <label for="age">Yoshi</label>
+                <input type="text" id="age" value="${escapeHTML(p.age || "")}" placeholder="Masalan: 2.5 oylik" />
+              </div>
+              <div class="form-group">
+                <label for="price">Narxi (so'm) *</label>
+                <input type="number" id="price" min="0" step="10000" required value="${escapeHTML(p.price ?? "")}" placeholder="1200000" />
+              </div>
+              <div class="form-group">
+                <label for="city">Shahar *</label>
+                <select id="city" required>
+                  ${["Toshkent", "Samarqand", "Farg'ona", "Andijon", "Namangan", "Buxoro"]
+                    .map(
+                      (c) =>
+                        `<option value="${c}" ${(p.city || currentUser.city) === c ? "selected" : ""}>${c}</option>`
+                    )
+                    .join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="location">Tuman / Aniq manzil *</label>
+                <input type="text" id="location" required value="${escapeHTML(p.location || "")}" placeholder="Masalan: Toshkent, Yunusobod" />
+              </div>
+              <div class="form-group">
+                <label for="phone">Aloqa uchun telefon raqami *</label>
+                <input type="text" id="phone" value="${escapeHTML(p.phone || currentUser.phone || "")}" required placeholder="+998 90 123 45 67" />
+              </div>
+              <div class="form-group">
+                <label for="emoji">Belgisi (rasm yuklanmasa)</label>
+                <select id="emoji">
+                  ${[
+                    ["🐱", "🐱 Mushuk"],
+                    ["🐶", "🐶 It"],
+                    ["🦜", "🦜 Qush"],
+                    ["🐠", "🐠 Baliq"],
+                    ["🐰", "🐰 Quyon / Kemiruvchi"],
+                    ["🏠", "🏠 Aksessuar"]
+                  ]
+                    .map(([val, lbl]) => `<option value="${val}" ${(p.emoji || "🐱") === val ? "selected" : ""}>${lbl}</option>`)
+                    .join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="imageFile">Hayvon rasmini yuklash (avtomatik siqiladi)</label>
+                <input type="file" id="imageFile" accept="image/*" />
+                <div id="petImgPreview">${
+                  p.image
+                    ? `<div class="preview-box"><img src="${escapeHTML(p.image)}" alt="Rasm" /><span>Joriy rasm tayyor</span></div>`
+                    : ""
+                }</div>
+              </div>
+              <div class="form-group" style="justify-content:center">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:18px">
+                  <input type="checkbox" id="vaccinated" ${p.vaccinated ? "checked" : ""} style="width:auto" /> 💉 Emlangan (Vet-pasport bor)
+                </label>
+              </div>
+              <div class="form-group" style="grid-column:1 / -1">
+                <label for="description">Batafsil tavsif *</label>
+                <textarea id="description" required placeholder="Xarakteri, ovqatlanishi, sog'ligi haqida ma'lumot...">${escapeHTML(p.description || "")}</textarea>
+              </div>
+              <div style="grid-column:1 / -1;display:flex;gap:10px;flex-wrap:wrap">
+                <button class="btn" type="submit">${editingPet ? "O'zgarishlarni saqlash" : "Ariza yuborish"}</button>
+                ${
+                  editingPet
+                    ? `<button class="btn btn-outline" type="button" id="cancelEditBtn">Bekor qilish</button>`
+                    : ""
+                }
+              </div>
+            </form>
+          </div>
+        `;
+
+        document.getElementById("imageFile").addEventListener("change", async (e) => {
+          const f = e.target.files[0];
+          const prev = document.getElementById("petImgPreview");
+          if (!f) return;
+          try {
+            const url = await optimizeImageFile(f, 800, 0.8);
+            prev.innerHTML = `<div class="preview-box"><img src="${escapeHTML(url)}" alt="Preview" /><span>Rasm yuklashga tayyor</span></div>`;
+          } catch (err) {
+            prev.innerHTML = `<div class="alert alert-error" style="margin-top:6px">${escapeHTML(err.message)}</div>`;
+          }
+        });
+
+        const cancelBtn = document.getElementById("cancelEditBtn");
+        if (cancelBtn) {
+          cancelBtn.addEventListener("click", () => {
+            editingPetId = null;
+            activeUserTab = "my-ads";
+            renderUserKabinet();
+          });
+        }
+
+        document.getElementById("petForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const postAlert = document.getElementById("postAlert");
+          postAlert.innerHTML = "";
+
+          let imageData = editingPet ? editingPet.image || "" : "";
+          try {
+            const file = document.getElementById("imageFile").files[0];
+            if (file) imageData = await optimizeImageFile(file, 800, 0.8);
+          } catch (err) {
+            postAlert.innerHTML = `<div class="alert alert-error">${escapeHTML(err.message)}</div>`;
+            return;
+          }
+
+          const all = getPets();
+          if (editingPet) {
+            const updatedList = all.map((item) =>
+              item.id === editingPet.id
+                ? {
+                    ...item,
+                    title: document.getElementById("title").value.trim(),
+                    category: document.getElementById("category").value,
+                    breed: document.getElementById("breed").value.trim(),
+                    age: document.getElementById("age").value.trim(),
+                    vaccinated: document.getElementById("vaccinated").checked,
+                    price: Number(document.getElementById("price").value),
+                    city: document.getElementById("city").value,
+                    location: document.getElementById("location").value.trim(),
+                    phone: document.getElementById("phone").value.trim(),
+                    emoji: document.getElementById("emoji").value,
+                    image: imageData,
+                    description: document.getElementById("description").value.trim(),
+                    status: "pending"
+                  }
+                : item
+            );
+            const saveRes = savePets(updatedList);
+            if (!saveRes.ok) {
+              postAlert.innerHTML = `<div class="alert alert-error">${escapeHTML(saveRes.error)}</div>`;
+              return;
+            }
+            editingPetId = null;
+            setFlash("success", "E'lon yangilandi va qayta tekshiruvga yuborildi.");
+          } else {
+            const newPet = {
+              id: "pet-" + Date.now(),
+              title: document.getElementById("title").value.trim(),
+              category: document.getElementById("category").value,
+              breed: document.getElementById("breed").value.trim(),
+              age: document.getElementById("age").value.trim(),
+              vaccinated: document.getElementById("vaccinated").checked,
+              vip: false,
+              sold: false,
+              price: Number(document.getElementById("price").value),
+              city: document.getElementById("city").value,
+              location: document.getElementById("location").value.trim(),
+              phone: document.getElementById("phone").value.trim(),
+              emoji: document.getElementById("emoji").value,
+              image: imageData,
+              description: document.getElementById("description").value.trim(),
+              owner: currentUser.name,
+              ownerUsername: currentUser.username,
+              status: "pending",
+              views: 1,
+              createdAt: new Date().toISOString().slice(0, 10)
+            };
+            all.unshift(newPet);
+            const saveRes = savePets(all);
+            if (!saveRes.ok) {
+              postAlert.innerHTML = `<div class="alert alert-error">${escapeHTML(saveRes.error)}</div>`;
+              return;
+            }
+            setFlash("success", "Arizangiz yuborildi! Admin tasdiqlagach umumiy katalogda ko'rinadi.");
+          }
+
+          activeUserTab = "my-ads";
+          renderUserKabinet();
+        });
+      } else if (activeUserTab === "my-ads") {
+        tabBox.innerHTML = myAds.length
+          ? `<div class="grid" id="myPetsGrid">${myAds
+              .map((p) => renderPetCard(p, { showStatus: true, onEdit: true, onToggleSold: true, onDelete: true }))
+              .join("")}</div>`
+          : `<div class="panel"><p>Sizda hali e'lonlar yo'q. "E'lon berishga ariza" bo'limidan birinchisini yuboring.</p></div>`;
+
+        const myGrid = document.getElementById("myPetsGrid");
+        if (myGrid) {
+          myGrid.addEventListener("click", (e) => {
+            const editBtn = e.target.closest("[data-edit-id]");
+            if (editBtn) {
+              editingPetId = editBtn.getAttribute("data-edit-id");
+              activeUserTab = "post";
+              renderUserKabinet();
+              return;
+            }
+            const soldBtn = e.target.closest("[data-sold-id]");
+            if (soldBtn) {
+              const id = soldBtn.getAttribute("data-sold-id");
+              savePets(getPets().map((p) => (p.id === id ? { ...p, sold: !p.sold } : p)));
+              setFlash("info", "E'lon holati yangilandi.");
+              renderUserKabinet();
+              return;
+            }
+            const delBtn = e.target.closest("[data-delete-id]");
+            if (delBtn) {
+              const id = delBtn.getAttribute("data-delete-id");
+              savePets(getPets().filter((p) => p.id !== id));
+              setFlash("info", "E'lon o'chirildi.");
+              renderUserKabinet();
+            }
+          });
+        }
+      } else if (activeUserTab === "messages") {
+        tabBox.innerHTML = `
+          <div class="panel">
+            <h2 style="margin-bottom:6px">Xaridorlar va sotuvchilar bilan yozishmalar</h2>
+            <p class="card-desc" style="margin-bottom:16px">E'lonlar bo'yicha kelgan savollar va yuborilgan xabarlar</p>
+            ${
+              myMsgs.length
+                ? myMsgs
+                    .map((m) => {
+                      const incoming = m.toUsername === currentUser.username;
+                      return `
+                        <div class="msg-item">
+                          <div class="msg-head">
+                            <span>
+                              <strong>${incoming ? `📩 Kiruvchi (${escapeHTML(m.fromName)})` : `📤 Chiquvchi (${escapeHTML(m.toName)})`}</strong>
+                              • E'lon: <strong>${escapeHTML(m.petTitle)}</strong>
+                            </span>
+                            <span>${escapeHTML(m.createdAt)}</span>
+                          </div>
+                          <p style="font-size:0.93rem;margin-bottom:6px">${escapeHTML(m.text)}</p>
+                          ${m.fromPhone ? `<div class="card-desc">📞 Aloqa: ${escapeHTML(m.fromPhone)}</div>` : ""}
+                        </div>
+                      `;
+                    })
+                    .join("")
+                : `<p class="card-desc">Hozircha xabarlar yo'q. E'lon sahifasidan sotuvchiga savol yozishingiz mumkin.</p>`
+            }
+          </div>
+        `;
+      } else if (activeUserTab === "profile") {
+        tabBox.innerHTML = `
+          <div class="settings-grid">
+            <div class="panel" style="margin-bottom:0">
+              <h2 style="margin-bottom:6px">Shaxsiy ma'lumotlar va profil rasmi</h2>
+              <p class="card-desc" style="margin-bottom:14px">
+                Profil rasmi, ism, telefon raqami, email va shaharni yangilang.
+              </p>
+              <div id="profileMsg"></div>
+              <form id="profileForm" class="form-grid" style="grid-template-columns:1fr">
+                <div class="form-group">
+                  <label for="profAvatar">Profil rasmi (avtomatik siqiladi)</label>
+                  <input type="file" id="profAvatar" accept="image/*" />
+                  <div id="avatarPreview">${
+                    currentUser.avatar
+                      ? `<div class="preview-box"><img src="${escapeHTML(currentUser.avatar)}" alt="Avatar" /><span>Joriy profil rasmi</span></div>`
+                      : ""
+                  }</div>
+                </div>
+                <div class="form-group">
+                  <label for="profName">Ism familiya *</label>
+                  <input type="text" id="profName" required value="${escapeHTML(currentUser.name || "")}" />
+                </div>
+                <div class="form-group">
+                  <label for="profEmail">Email manzili *</label>
+                  <input type="email" id="profEmail" required value="${escapeHTML(currentUser.email || "")}" />
+                </div>
+                <div class="form-group">
+                  <label for="profPhone">Telefon raqami *</label>
+                  <input type="text" id="profPhone" required value="${escapeHTML(currentUser.phone || "")}" />
+                </div>
+                <div class="form-group">
+                  <label for="profCity">Shahar</label>
+                  <select id="profCity">
+                    ${["Toshkent", "Samarqand", "Farg'ona", "Andijon", "Namangan", "Buxoro"]
+                      .map(
+                        (c) =>
+                          `<option value="${c}" ${currentUser.city === c ? "selected" : ""}>${c}</option>`
+                      )
+                      .join("")}
+                  </select>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap">
+                  <button class="btn" type="submit">Ma'lumotlarni saqlash</button>
+                  ${
+                    currentUser.avatar
+                      ? `<button class="btn btn-outline" type="button" id="removeAvatarBtn">Rasmni olib tashlash</button>`
+                      : ""
+                  }
+                </div>
+              </form>
+            </div>
+
+            <div class="panel" style="margin-bottom:0">
+              <h2 style="margin-bottom:6px">Xavfsizlik va parolni o'zgartirish</h2>
+              <p class="card-desc" style="margin-bottom:14px">
+                Hisobingiz parolini yangilash uchun joriy parol va yangi parolni kiriting.
+              </p>
+              <div id="passMsg"></div>
+              <form id="passwordForm" class="form-grid" style="grid-template-columns:1fr">
+                <div class="form-group">
+                  <label for="oldPass">Joriy parol *</label>
+                  <input type="password" id="oldPass" required placeholder="Hozirgi parolingiz" />
+                </div>
+                <div class="form-group">
+                  <label for="newPass">Yangi parol *</label>
+                  <input type="password" id="newPass" required placeholder="Kamida 4 ta belgi" />
+                </div>
+                <div class="form-group">
+                  <label for="confirmPass">Yangi parolni tasdiqlang *</label>
+                  <input type="password" id="confirmPass" required placeholder="Yangi parolni qayta yozing" />
+                </div>
+                <button class="btn btn-accent" type="submit">Parolni yangilash</button>
+              </form>
+            </div>
+          </div>
+        `;
+
+        document.getElementById("profAvatar").addEventListener("change", async (e) => {
+          const f = e.target.files[0];
+          const prev = document.getElementById("avatarPreview");
+          if (!f) return;
+          try {
+            const url = await optimizeImageFile(f, 360, 0.85);
+            prev.innerHTML = `<div class="preview-box"><img src="${escapeHTML(url)}" alt="Avatar" /><span>Yangi profil rasmi tayyor</span></div>`;
+          } catch (err) {
+            prev.innerHTML = `<div class="alert alert-error" style="margin-top:6px">${escapeHTML(err.message)}</div>`;
+          }
+        });
+
+        document.getElementById("profileForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const profileMsg = document.getElementById("profileMsg");
+          profileMsg.innerHTML = "";
+
+          let newAvatar = currentUser.avatar || "";
+          try {
+            const file = document.getElementById("profAvatar").files[0];
+            if (file) newAvatar = await optimizeImageFile(file, 360, 0.85);
+          } catch (err) {
+            profileMsg.innerHTML = `<div class="alert alert-error">${escapeHTML(err.message)}</div>`;
+            return;
+          }
+
+          const res = updateUserProfile(currentUser.username, {
+            name: document.getElementById("profName").value.trim(),
+            email: document.getElementById("profEmail").value.trim().toLowerCase(),
+            phone: document.getElementById("profPhone").value.trim(),
+            city: document.getElementById("profCity").value,
+            avatar: newAvatar
+          });
+
+          if (!res.ok) {
+            profileMsg.innerHTML = `<div class="alert alert-error">${escapeHTML(res.error)}</div>`;
+            return;
+          }
+
+          setFlash("success", "Profil ma'lumotlari saqlandi.");
+          renderUserKabinet();
+        });
+
+        const remBtn = document.getElementById("removeAvatarBtn");
+        if (remBtn) {
+          remBtn.addEventListener("click", () => {
+            updateUserProfile(currentUser.username, { avatar: "" });
+            setFlash("info", "Profil rasmi olib tashlandi.");
+            renderUserKabinet();
+          });
+        }
+
+        document.getElementById("passwordForm").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const oldPass = document.getElementById("oldPass").value;
+          const newPass = document.getElementById("newPass").value;
+          const confirmPass = document.getElementById("confirmPass").value;
+          const passMsg = document.getElementById("passMsg");
+
+          if (newPass !== confirmPass) {
+            passMsg.innerHTML = `<div class="alert alert-error">Yangi parollar bir-biriga mos kelmadi.</div>`;
+            return;
+          }
+
+          const res = changeUserPassword(currentUser.username, oldPass, newPass);
+          if (!res.ok) {
+            passMsg.innerHTML = `<div class="alert alert-error">${escapeHTML(res.error)}</div>`;
+            return;
+          }
+
+          e.target.reset();
+          passMsg.innerHTML = `<div class="alert alert-success">✓ Parol muvaffaqiyatli o'zgartirildi!</div>`;
+        });
+      }
+    }
+
+    function renderAdminKabinet() {
+      renderNavbar("kabinet");
+      root.innerHTML = `
+        <div class="section-head">
+          <div>
+            <h1>🛡️ Administrator paneli</h1>
+            <p class="card-desc">Foydalanuvchilar arizalari, bozor statistikasi, foydalanuvchilar ro'yxati va e'lonlar boshqaruvi</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-sm btn-outline" type="button" id="exportJsonBtn">⬇️ JSON eksport</button>
+            <label class="btn btn-sm btn-outline" style="cursor:pointer">
+              ⬆️ JSON import
+              <input type="file" id="importJsonInput" accept="application/json" style="display:none" />
+            </label>
+            <button class="btn btn-sm btn-outline" type="button" onclick="resetDemoData()">🔄 Demo bazani tiklash</button>
+          </div>
+        </div>
+
+        <div class="stats-4" id="kpiStats"></div>
+
+        <div class="analytics-grid">
+          <div class="panel" style="margin-bottom:0">
+            <h3 style="margin-bottom:14px">📊 Kategoriyalar bo'yicha e'lonlar ulushi</h3>
+            <div id="categoryChart"></div>
+          </div>
+          <div class="panel" style="margin-bottom:0">
+            <h3 style="margin-bottom:14px">📍 Shaharlar kesimidagi faollik</h3>
+            <div id="cityChart"></div>
+          </div>
+        </div>
+
+        <div class="section-head" style="margin-top:24px">
+          <h2>E'lon arizalari va barcha e'lonlar</h2>
+          <select id="adminStatusFilter" style="width:auto;padding:7px 12px">
+            <option value="all">Barcha holatlar</option>
+            <option value="pending">Faqat yangi arizalar (tekshiruvda)</option>
+            <option value="approved">Faqat tasdiqlanganlar</option>
+          </select>
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:24px">
+          <table>
+            <thead>
+              <tr>
+                <th>E'lon va egasi</th>
+                <th>Bo'lim</th>
+                <th>Narx</th>
+                <th>Ko'rish</th>
+                <th>VIP</th>
+                <th>Holat</th>
+                <th>Amallar</th>
+              </tr>
+            </thead>
+            <tbody id="adminTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="section-head">
+          <h2>Ro'yxatdan o'tgan foydalanuvchilar</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ism familiya</th>
+                <th>Login</th>
+                <th>Email</th>
+                <th>Telefon</th>
+                <th>Shahar</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersBody"></tbody>
+          </table>
+        </div>
+      `;
+
+      const kpiStats = document.getElementById("kpiStats");
+      const categoryChart = document.getElementById("categoryChart");
+      const cityChart = document.getElementById("cityChart");
+      const tbody = document.getElementById("adminTableBody");
+      const usersBody = document.getElementById("adminUsersBody");
+      const statusFilter = document.getElementById("adminStatusFilter");
+
+      function updateAdminView() {
+        renderNavbar("kabinet");
+        const pets = getPets();
+        const regularUsers = getUsersDB().filter((u) => u.role !== "admin");
+        const total = pets.length;
+        const approved = pets.filter((p) => p.status === "approved");
+        const pending = pets.filter((p) => p.status === "pending");
+        const totalValue = approved.reduce((sum, p) => sum + Number(p.price || 0), 0);
+        const avgPrice = approved.length ? Math.round(totalValue / approved.length) : 0;
+        const totalViews = pets.reduce((sum, p) => sum + Number(p.views || 0), 0);
+
+        kpiStats.innerHTML = `
+          <div class="stat-card">
+            <div class="stat-top"><span>JAMI E'LONLAR</span><span>📦</span></div>
+            <div class="stat-val">${total} ta</div>
+            <div class="stat-sub">${approved.length} tasdiqlangan • ${pending.length} ariza kutilmoqda</div>
+          </div>
+          <div class="stat-card green">
+            <div class="stat-top"><span>UMUMIY TAKLIF QIYMATI</span><span>💰</span></div>
+            <div class="stat-val">${(totalValue / 1000000).toFixed(1)} mln</div>
+            <div class="stat-sub">${formatPrice(totalValue)}</div>
+          </div>
+          <div class="stat-card orange">
+            <div class="stat-top"><span>O'RTACHA NARX</span><span>📈</span></div>
+            <div class="stat-val">${formatPrice(avgPrice)}</div>
+            <div class="stat-sub">Faol e'lonlar kesimida</div>
+          </div>
+          <div class="stat-card teal">
+            <div class="stat-top"><span>FOYDALANUVCHI / KO'RISH</span><span>👥</span></div>
+            <div class="stat-val">${regularUsers.length} ta</div>
+            <div class="stat-sub">Ro'yxatdan o'tgan foydalanuvchilar</div>
+          </div>
+        `;
+
+        const catCounts = {};
+        pets.forEach((p) => {
+          catCounts[p.category] = (catCounts[p.category] || 0) + 1;
+        });
+        categoryChart.innerHTML = Object.entries(catCounts)
+          .sort((a, b) => b[1] - a[1])
+          .map(([name, count]) => {
+            const pct = total ? Math.round((count / total) * 100) : 0;
+            return `
+              <div class="bar-row">
+                <div class="bar-head"><span>${escapeHTML(name)}</span><span>${count} ta (${pct}%)</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+              </div>
+            `;
+          })
+          .join("");
+
+        const cityCounts = {};
+        pets.forEach((p) => {
+          const c = p.city || "Boshqa";
+          cityCounts[c] = (cityCounts[c] || 0) + 1;
+        });
+        cityChart.innerHTML = Object.entries(cityCounts)
+          .sort((a, b) => b[1] - a[1])
+          .map(([city, count]) => {
+            const pct = total ? Math.round((count / total) * 100) : 0;
+            return `
+              <div class="bar-row">
+                <div class="bar-head"><span>${escapeHTML(city)}</span><span>${count} ta (${pct}%)</span></div>
+                <div class="bar-track"><div class="bar-fill teal" style="width:${pct}%"></div></div>
+              </div>
+            `;
+          })
+          .join("");
+
+        const filterVal = statusFilter.value;
+        const shown = filterVal === "all" ? pets : pets.filter((p) => p.status === filterVal);
+
+        tbody.innerHTML = shown.length
+          ? shown
+              .map((p) => {
+                const badge =
+                  p.status === "approved"
+                    ? `<span class="badge badge-approved">Tasdiqlangan</span>`
+                    : `<span class="badge badge-pending">Ariza (Kutilmoqda)</span>`;
+                const toggleBtn =
+                  p.status === "approved"
+                    ? `<button class="btn btn-sm btn-outline" type="button" data-toggle="${escapeHTML(p.id)}">To'xtatish</button>`
+                    : `<button class="btn btn-sm" type="button" data-toggle="${escapeHTML(p.id)}">Tasdiqlash</button>`;
+                const vipBtn = p.vip
+                  ? `<button class="btn btn-sm btn-accent" type="button" data-vip="${escapeHTML(p.id)}">⭐ VIP</button>`
+                  : `<button class="btn btn-sm btn-outline" type="button" data-vip="${escapeHTML(p.id)}">Oddiy</button>`;
+
+                return `
+                  <tr>
+                    <td>
+                      <strong>${escapeHTML(p.emoji || "🐾")} ${escapeHTML(p.title)}</strong><br>
+                      <span class="card-desc">📍 ${escapeHTML(p.location)} • 👤 ${escapeHTML(p.owner)} (${escapeHTML(p.phone)})</span>
+                    </td>
+                    <td>${escapeHTML(p.category)}</td>
+                    <td><strong>${formatPrice(p.price)}</strong></td>
+                    <td>👁 ${Number(p.views || 0)}</td>
+                    <td>${vipBtn}</td>
+                    <td>${badge}</td>
+                    <td style="white-space:nowrap">
+                      <button class="btn btn-sm btn-outline" type="button" data-view-id="${escapeHTML(p.id)}">Ko'rish</button>
+                      ${toggleBtn}
+                      <button class="btn btn-sm btn-danger" type="button" data-del="${escapeHTML(p.id)}">O'chirish</button>
+                    </td>
+                  </tr>
+                `;
+              })
+              .join("")
+          : `<tr><td colspan="7">Tanlangan filtr bo'yicha e'lonlar topilmadi.</td></tr>`;
+
+        usersBody.innerHTML = regularUsers.length
+          ? regularUsers
+              .map(
+                (u) => `
+                <tr>
+                  <td><strong>${escapeHTML(u.name)}</strong></td>
+                  <td>@${escapeHTML(u.username)}</td>
+                  <td>${escapeHTML(u.email || "-")}</td>
+                  <td>${escapeHTML(u.phone || "-")}</td>
+                  <td>${escapeHTML(u.city || "-")}</td>
+                </tr>
+              `
+              )
+              .join("")
+          : `<tr><td colspan="5">Foydalanuvchilar topilmadi.</td></tr>`;
+      }
+
+      statusFilter.addEventListener("change", updateAdminView);
+
+      tbody.addEventListener("click", (e) => {
+        const toggleId = e.target.closest("[data-toggle]")?.getAttribute("data-toggle");
+        const vipId = e.target.closest("[data-vip]")?.getAttribute("data-vip");
+        const delId = e.target.closest("[data-del]")?.getAttribute("data-del");
+
+        if (toggleId) {
+          savePets(
+            getPets().map((p) =>
+              p.id === toggleId
+                ? { ...p, status: p.status === "approved" ? "pending" : "approved" }
+                : p
+            )
+          );
+          updateAdminView();
+        } else if (vipId) {
+          savePets(
+            getPets().map((p) => (p.id === vipId ? { ...p, vip: !p.vip } : p))
+          );
+          updateAdminView();
+        } else if (delId) {
+          savePets(getPets().filter((p) => p.id !== delId));
+          updateAdminView();
+        }
+      });
+
+      document.getElementById("exportJsonBtn").addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(getPets(), null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "petbozor-baza.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById("importJsonInput").addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(String(reader.result));
+            if (Array.isArray(data)) {
+              savePets(data);
+              updateAdminView();
+            }
+          } catch {
+            alert("Noto'g'ri JSON fayl.");
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      updateAdminView();
+    }
+
+    if (initialUser) {
+      if (initialUser.role === "admin") renderAdminKabinet();
+      else renderUserKabinet();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Petbozor — Uy hayvonlari va parvarish buyumlari</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar" id="navbar"></header>
+
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <h1>Ishonchli uy hayvonlari va parvarish bozori</h1>
+        <p>
+          Mushuklar, itlar, qushlar, baliqlar, kemiruvchilar va aksessuarlar bo'yicha tasdiqlangan e'lonlar. Tezkor qidiring yoki shaxsiy kabinetdan o'z e'loningizni joylashtiring.
+        </p>
+        <form class="hero-search" id="heroSearchForm">
+          <input type="text" id="heroSearchInput" placeholder="Masalan: British Shorthair, Xaski, Korella..." />
+          <button class="btn btn-accent" type="submit">Qidirish</button>
+        </form>
+        <div class="hero-actions">
+          <a class="btn btn-outline" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.35)" href="pets.html">To'liq katalog</a>
+          <a class="btn btn-outline" id="heroActionBtn" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.35)" href="login.html">Kirish / E'lon berish</a>
+        </div>
+      </div>
+      <div class="hero-card">
+        <strong>Bozor holati</strong>
+        <div class="hero-stats" id="heroStats"></div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <div class="container">
+      <div class="section-head">
+        <h2>Kategoriyalar</h2>
+        <a class="btn btn-sm btn-outline" href="pets.html">Barcha e'lonlar</a>
+      </div>
+      <div class="cat-pills" id="homeCatPills"></div>
+
+      <div class="section-head">
+        <h2 id="featuredTitle">So'nggi va VIP e'lonlar</h2>
+      </div>
+      <div class="grid" id="featuredGrid"></div>
+    </div>
+  </main>
+
+  <footer id="footer"></footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    const categories = ["Barchasi", "Mushuklar", "Itlar", "Qushlar", "Baliqlar", "Kemiruvchilar", "Aksessuarlar"];
+    let selectedCat = "Barchasi";
+
+    document.getElementById("heroSearchForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = document.getElementById("heroSearchInput").value.trim();
+      window.location.href = q ? `pets.html?q=${encodeURIComponent(q)}` : "pets.html";
+    });
+
+    function renderHome() {
+      renderNavbar("home");
+      renderFooter();
+
+      const curUser = getCurrentUser();
+      const heroBtn = document.getElementById("heroActionBtn");
+      if (heroBtn) {
+        if (curUser) {
+          heroBtn.href = "kabinet.html";
+          heroBtn.textContent = "Kabinetga o'tish";
+        } else {
+          heroBtn.href = "login.html";
+          heroBtn.textContent = "Kirish / E'lon berish";
+        }
+      }
+
+      const approvedPets = getPets().filter((p) => p.status === "approved" && !p.sold);
+      const totalViews = approvedPets.reduce((s, p) => s + Number(p.views || 0), 0);
+
+      document.getElementById("heroStats").innerHTML = `
+        <div class="mini-stat"><strong>${approvedPets.length} ta</strong><span>Faol e'lon</span></div>
+        <div class="mini-stat"><strong>${approvedPets.filter((p) => p.vip).length} ta</strong><span>VIP taklif</span></div>
+        <div class="mini-stat"><strong>${approvedPets.filter((p) => p.vaccinated).length} ta</strong><span>Emlangan</span></div>
+        <div class="mini-stat"><strong>${totalViews}</strong><span>Ko'rishlar</span></div>
+      `;
+
+      const pillsEl = document.getElementById("homeCatPills");
+      const gridEl = document.getElementById("featuredGrid");
+      const titleEl = document.getElementById("featuredTitle");
+
+      pillsEl.innerHTML = categories
+        .map(
+          (c) => `<button class="cat-pill ${selectedCat === c ? "active" : ""}" type="button" data-cat="${escapeHTML(c)}">${escapeHTML(c)}</button>`
+        )
+        .join("");
+
+      const filtered =
+        selectedCat === "Barchasi"
+          ? [...approvedPets].sort((a, b) => Number(Boolean(b.vip)) - Number(Boolean(a.vip))).slice(0, 6)
+          : approvedPets.filter((p) => p.category === selectedCat);
+
+      titleEl.textContent =
+        selectedCat === "Barchasi" ? "So'nggi va VIP e'lonlar" : `${selectedCat} bo'limidagi e'lonlar`;
+
+      gridEl.innerHTML = filtered.length
+        ? filtered.map((p) => renderPetCard(p)).join("")
+        : `<div class="panel"><p>Bu kategoriyada hozircha e'lon yo'q.</p></div>`;
+    }
+
+    document.getElementById("homeCatPills").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-cat]");
+      if (!btn) return;
+      selectedCat = btn.getAttribute("data-cat");
+      renderHome();
+    });
+
+    window.onFavChanged = () => renderHome();
+    renderHome();
+  </script>
+</body>
+</html>

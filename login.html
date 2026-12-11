@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kirish va Ro'yxatdan o'tish — Petbozor</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar" id="navbar"></header>
+
+  <main>
+    <div class="container">
+      <div class="panel auth-box">
+        <div id="alreadyLoggedBanner"></div>
+
+        <div class="tab-row">
+          <button type="button" class="tab-btn active" id="tabLogin">Kirish</button>
+          <button type="button" class="tab-btn" id="tabRegister">Ro'yxatdan o'tish</button>
+          <button type="button" class="tab-btn" id="tabAdminSetup" style="display:none">Admin sozlash</button>
+        </div>
+
+        <div id="authMessage"></div>
+
+        <form id="loginForm" class="form-grid" style="grid-template-columns:1fr">
+          <div>
+            <h1 style="font-size:1.4rem;margin-bottom:4px">Tizimga kirish</h1>
+            <p class="card-desc">
+              Hisobingizga kirish uchun login yoki email va parolingizni kiriting. Administrator uchun alohida boshqaruv paneli ochiladi.
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label for="loginUsername">Login yoki Email</label>
+            <input type="text" id="loginUsername" required placeholder="Login yoki email" />
+          </div>
+
+          <div class="form-group">
+            <label for="loginPassword">Parol</label>
+            <input type="password" id="loginPassword" required placeholder="Parolingizni kiriting" />
+          </div>
+
+          <button class="btn" type="submit">Kirish</button>
+
+          <p class="card-desc" style="text-align:center;margin-top:4px">
+            Hisobingiz yo'qmi? <a href="#" id="switchToRegLink" style="color:var(--primary);font-weight:700">Ro'yxatdan o'tish</a>
+          </p>
+        </form>
+
+        <form id="adminSetupForm" class="form-grid" style="grid-template-columns:1fr;display:none">
+          <div>
+            <h1 style="font-size:1.4rem;margin-bottom:4px">Administrator hisobini yaratish</h1>
+            <p class="card-desc">Bu qurilmadagi ilk administrator hisobini sozlang. Kuchli, boshqa joyda ishlatilmaydigan parol tanlang.</p>
+          </div>
+          <div class="form-group"><label for="adminName">Administrator ismi *</label><input id="adminName" required maxlength="60" placeholder="Masalan: Sayt administratori" /></div>
+          <div class="form-group"><label for="adminUsername">Admin login *</label><input id="adminUsername" required minlength="3" maxlength="24" autocomplete="username" placeholder="admin_nurulloh" /></div>
+          <div class="form-group"><label for="adminPassword">Kuchli parol *</label><input id="adminPassword" type="password" required minlength="10" autocomplete="new-password" placeholder="Kamida 10 ta belgi" /></div>
+          <button class="btn btn-accent" type="submit">Administrator hisobini yaratish</button>
+          <p class="card-desc">Eslatma: bu versiya lokal demo. Haqiqiy ommaviy sayt uchun server tomonidagi autentifikatsiya kerak.</p>
+        </form>
+
+        <form id="registerForm" class="form-grid" style="grid-template-columns:1fr;display:none">
+          <div>
+            <h1 style="font-size:1.4rem;margin-bottom:4px">Yangi profil yaratish</h1>
+            <p class="card-desc">
+              Ro'yxatdan o'tgach shaxsiy kabinetingizga yo'naltirilasiz.
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label for="regName">Ism familiya *</label>
+            <input type="text" id="regName" required placeholder="Masalan: Javohirbek" />
+          </div>
+
+          <div class="form-group">
+            <label for="regUsername">Login (username) *</label>
+            <input type="text" id="regUsername" required placeholder="Kamida 3 ta belgi, masalan: javohir" />
+          </div>
+
+          <div class="form-group">
+            <label for="regEmail">Email manzili</label>
+            <input type="email" id="regEmail" placeholder="javohir@mail.uz" />
+          </div>
+
+          <div class="form-group">
+            <label for="regPhone">Telefon raqami</label>
+            <input type="text" id="regPhone" placeholder="+998 90 123 45 67" />
+          </div>
+
+          <div class="form-group">
+            <label for="regCity">Shahar</label>
+            <select id="regCity">
+              <option value="Toshkent">Toshkent</option>
+              <option value="Samarqand">Samarqand</option>
+              <option value="Farg'ona">Farg'ona</option>
+              <option value="Andijon">Andijon</option>
+              <option value="Namangan">Namangan</option>
+              <option value="Buxoro">Buxoro</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="regPassword">Parol *</label>
+            <input type="password" id="regPassword" required placeholder="Kamida 8 ta belgi" minlength="8" />
+          </div>
+
+          <button class="btn btn-accent" type="submit">Ro'yxatdan o'tish va kabinetga kirish</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <footer id="footer"></footer>
+
+  <script src="js/app.js"></script>
+  <script>
+    renderNavbar("");
+    renderFooter();
+
+    const activeUser = getCurrentUser();
+    if (activeUser) {
+      document.getElementById("alreadyLoggedBanner").innerHTML = `
+        <div class="alert alert-info">
+          Siz hozir <strong>${escapeHTML(activeUser.name)}</strong> sifatida tizimdasiz.
+          <a href="kabinet.html" style="text-decoration:underline;font-weight:700;margin-left:6px">${activeUser.role === "admin" ? "Admin panelga" : "Kabinetga"} qaytish →</a>
+        </div>
+      `;
+    }
+
+    const authMessage = document.getElementById("authMessage");
+    const loginForm = document.getElementById("loginForm");
+    const registerForm = document.getElementById("registerForm");
+    const adminSetupForm = document.getElementById("adminSetupForm");
+    const tabLogin = document.getElementById("tabLogin");
+    const tabRegister = document.getElementById("tabRegister");
+    const tabAdminSetup = document.getElementById("tabAdminSetup");
+    tabAdminSetup.style.display = hasAdminAccount() ? "none" : "inline-flex";
+
+    function showTab(mode) {
+      const isReg = mode === "register";
+      const isAdmin = mode === "admin";
+      registerForm.style.display = isReg ? "grid" : "none";
+      adminSetupForm.style.display = isAdmin ? "grid" : "none";
+      loginForm.style.display = (!isReg && !isAdmin) ? "grid" : "none";
+      tabLogin.classList.toggle("active", !isReg && !isAdmin);
+      tabRegister.classList.toggle("active", isReg);
+      tabAdminSetup.classList.toggle("active", isAdmin);
+      authMessage.innerHTML = "";
+    }
+
+    tabLogin.addEventListener("click", () => showTab("login"));
+    tabRegister.addEventListener("click", () => showTab("register"));
+    tabAdminSetup.addEventListener("click", () => showTab("admin"));
+    document.getElementById("switchToRegLink").addEventListener("click", (e) => {
+      e.preventDefault();
+      showTab("register");
+    });
+
+    adminSetupForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const res = createAdminAccount({
+        name: document.getElementById("adminName").value,
+        username: document.getElementById("adminUsername").value,
+        password: document.getElementById("adminPassword").value
+      });
+      if (!res.ok) {
+        authMessage.innerHTML = `<div class="alert alert-error">${escapeHTML(res.error)}</div>`;
+        return;
+      }
+      window.location.href = "kabinet.html";
+    });
+
+    loginForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const username = document.getElementById("loginUsername").value;
+      const password = document.getElementById("loginPassword").value;
+      const res = authenticateUser(username, password);
+
+      if (!res.ok) {
+        authMessage.innerHTML = `<div class="alert alert-error">${escapeHTML(res.error)}</div>`;
+        return;
+      }
+
+      window.location.href = "kabinet.html";
+    });
+
+    registerForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("regName").value;
+      const username = document.getElementById("regUsername").value;
+      const email = document.getElementById("regEmail").value;
+      const phone = document.getElementById("regPhone").value;
+      const city = document.getElementById("regCity").value;
+      const password = document.getElementById("regPassword").value;
+
+      const res = registerUser({ name, username, email, phone, city, password });
+      if (!res.ok) {
+        authMessage.innerHTML = `<div class="alert alert-error">${escapeHTML(res.error)}</div>`;
+        return;
+      }
+
+      window.location.href = "kabinet.html";
+    });
+  </script>
+</body>
+</html>
